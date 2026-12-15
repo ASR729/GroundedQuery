@@ -170,7 +170,9 @@ $artifactUri = ([System.Uri](Resolve-Path $artifactRoot).Path).AbsoluteUri
 if (-not $mlflowUp) {
     Write-Host "Starting temporary local MLflow server for training & registration..."
     $mlflowExe = Join-Path $RepoRoot ".venv\Scripts\mlflow.exe"
-    $backendUri = "postgresql+psycopg2://${pgUser}:${pgPass}@${pgHost}:${pgPort}/mlflow"
+    $pgUserEncoded = [System.Uri]::EscapeDataString($pgUser)
+$pgPassEncoded = [System.Uri]::EscapeDataString($pgPass)
+$backendUri = "postgresql+psycopg2://${pgUserEncoded}:${pgPassEncoded}@${pgHost}:${pgPort}/mlflow"
     $logDir = Join-Path $RepoRoot "reports\local_logs"
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
     $mlflowOutLog = Join-Path $logDir "mlflow_setup.out.log"

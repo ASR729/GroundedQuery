@@ -177,7 +177,7 @@ def validate(sql: str, allowed_tables: Iterable[str]) -> Verdict:
         return _fail("database identity and catalog expressions are not allowed")
     for node in tree.find_all(exp.Func):
         # Logical operators are not SQL function calls.
-        if isinstance(node, (exp.And, exp.Or, exp.Not)):
+        if isinstance(node, exp.And | exp.Or | exp.Not):
             continue
 
         function_name = (getattr(node, "name", "") or node.sql_name() or "").casefold()

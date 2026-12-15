@@ -11,6 +11,29 @@ def test_operations_sections_are_explicitly_unavailable_without_connection(monke
     operations._ops_engine.cache_clear()
 
 
+def test_operations_engine_escapes_password_from_component_settings(monkeypatch):
+    captured = {}
+    monkeypatch.delenv("OPS_READONLY_DATABASE_URL", raising=False)
+    monkeypatch.setenv("OPS_RO_PASSWORD", "p@ss:/word")
+    monkeypatch.setenv("POSTGRES_HOST", "db.example")
+    monkeypatch.setenv("POSTGRES_PORT", "5432")
+    monkeypatch.setenv("POSTGRES_DB", "grounded")
+    monkeypatch.setenv("POSTGRES_SSLMODE", "require")
+    monkeypatch.setattr(
+        operations,
+        "create_engine",
+        lambda url, **kwargs: captured.update(url=url, kwargs=kwargs) or object(),
+    )
+    operations._ops_engine.cache_clear()
+
+    operations._ops_engine()
+
+    assert captured["url"].username == "ops_ro"
+    assert captured["url"].password == "p@ss:/word"
+    assert captured["url"].query["sslmode"] == "require"
+    operations._ops_engine.cache_clear()
+
+
 def test_promotions_snapshot_uses_canonical_audit_columns(monkeypatch):
     promotion = {
         "decided_at": "2026-12-11T00:00:00+00:00",

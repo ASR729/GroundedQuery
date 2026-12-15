@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
@@ -52,7 +54,17 @@ def test_agent_api_enforces_bearer_token_across_protected_endpoints(monkeypatch)
     assert client.get("/audit", headers=headers).status_code == 200
 
 
+def test_hosted_agent_api_rejects_missing_token_configuration(monkeypatch):
+    monkeypatch.delenv("AGENT_API_TOKEN", raising=False)
+    monkeypatch.setenv("REQUIRE_API_TOKENS", "true")
+
+    response = TestClient(agent_app_mod.app).get("/audit")
+
+    assert response.status_code == 401
+
+
 def test_serving_api_degraded_without_champion(monkeypatch):
+    monkeypatch.delenv("MODEL_API_TOKEN", raising=False)
     monkeypatch.setitem(serving_app_mod.STATE, "model", None)
     monkeypatch.setitem(serving_app_mod.STATE, "version", None)
     client = TestClient(serving_app_mod.app)
@@ -66,7 +78,80 @@ def test_serving_api_degraded_without_champion(monkeypatch):
     assert predict.status_code == 503
 
 
+def test_serving_api_health_remains_public_when_token_configured(monkeypatch):
+    monkeypatch.setenv("MODEL_API_TOKEN", "strong-model-token")
+    client = TestClient(serving_app_mod.app)
+
+    response = client.get("/health")
+
+    assert response.status_code == 200
+
+
+def test_serving_api_predict_rejects_missing_or_incorrect_token(monkeypatch):
+    monkeypatch.setenv("MODEL_API_TOKEN", "strong-model-token")
+    client = TestClient(serving_app_mod.app)
+
+    missing = client.post(
+        "/predict", json={"state": "Karnataka", "commodity": "Onion"}
+    )
+    incorrect = client.post(
+        "/predict",
+        json={"state": "Karnataka", "commodity": "Onion"},
+        headers={"Authorization": "Bearer incorrect-token"},
+    )
+
+    assert missing.status_code == 401
+    assert incorrect.status_code == 401
+
+
+def test_serving_api_model_info_and_reload_reject_unauthorized_requests(monkeypatch):
+    monkeypatch.setenv("MODEL_API_TOKEN", "strong-model-token")
+    client = TestClient(serving_app_mod.app)
+
+    assert client.get("/model-info").status_code == 401
+    assert client.post("/reload").status_code == 401
+
+
+def test_hosted_model_api_rejects_missing_token_configuration(monkeypatch):
+    monkeypatch.delenv("MODEL_API_TOKEN", raising=False)
+    monkeypatch.setenv("REQUIRE_API_TOKENS", "true")
+
+    response = TestClient(serving_app_mod.app).post(
+        "/predict", json={"state": "Karnataka", "commodity": "Onion"}
+    )
+
+    assert response.status_code == 401
+
+
+def test_serving_api_loads_champion_alias_from_configured_tracking(monkeypatch):
+    calls = {}
+
+    class _Version:
+        version = "7"
+
+    class _Client:
+        def get_model_version_by_alias(self, model_name, alias):
+            calls["alias"] = (model_name, alias)
+            return _Version()
+
+    monkeypatch.setattr(serving_app_mod.mlflow, "set_tracking_uri", lambda uri: calls.update(uri=uri))
+    monkeypatch.setattr(serving_app_mod, "MlflowClient", _Client)
+    monkeypatch.setattr(
+        serving_app_mod.mlflow,
+        "pyfunc",
+        SimpleNamespace(load_model=lambda uri: calls.update(model_uri=uri) or object()),
+    )
+
+    version = serving_app_mod._load_champion()
+
+    assert version == "7"
+    assert calls["alias"] == (serving_app_mod.MODEL_NAME, serving_app_mod.CHAMPION)
+    assert calls["model_uri"] == f"models:/{serving_app_mod.MODEL_NAME}@{serving_app_mod.CHAMPION}"
+
+
 def test_serving_api_predict_success_with_mocked_champion(monkeypatch):
+    monkeypatch.setenv("MODEL_API_TOKEN", "strong-model-token")
+
     class _FakeModel:
         def predict(self, df):
             assert len(df) == 1
@@ -107,7 +192,11 @@ def test_serving_api_predict_success_with_mocked_champion(monkeypatch):
     assert health.status_code == 200
     assert health.json() == {"status": "ok", "model_loaded": True, "model_version": "1"}
 
-    response = client.post("/predict", json={"state": "Karnataka", "commodity": "Onion"})
+    response = client.post(
+        "/predict",
+        json={"state": "Karnataka", "commodity": "Onion"},
+        headers={"Authorization": "Bearer strong-model-token"},
+    )
     assert response.status_code == 200
     body = response.json()
     assert body["state"] == "Karnataka"

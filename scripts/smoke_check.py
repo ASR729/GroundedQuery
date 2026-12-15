@@ -17,14 +17,14 @@ AGENT_URL = os.getenv("AGENT_API_URL", "http://localhost:8002").rstrip("/")
 MODEL_URL = os.getenv("MODEL_API_URL", "http://localhost:8001").rstrip("/")
 
 
-def _local_token() -> str:
-    token = os.getenv("AGENT_API_TOKEN", "")
+def _local_token(name: str) -> str:
+    token = os.getenv(name, "")
     env_file = ROOT / ".env"
     if token or not env_file.is_file():
         return token
     for line in env_file.read_text(encoding="utf-8").splitlines():
         key, separator, value = line.partition("=")
-        if separator and key.strip() == "AGENT_API_TOKEN":
+        if separator and key.strip() == name:
             return value.strip().strip("\"'")
     return ""
 
@@ -54,7 +54,8 @@ def _wait(url: str, timeout_seconds: int, *, token: str = ""):
 
 
 def main() -> int:
-    token = _local_token()
+    agent_token = _local_token("AGENT_API_TOKEN")
+    model_token = _local_token("MODEL_API_TOKEN")
     try:
         ui_status, ui_body = _wait(f"{UI_URL}/_stcore/health", 60)
         if ui_status != 200 or "ok" not in ui_body.lower():
@@ -67,7 +68,7 @@ def main() -> int:
             raise RuntimeError(f"Agent read-only DB connection is not healthy: {agent}")
         print("PASS Agent API database: agent_ro connected")
 
-        _, operations_body = _wait(f"{AGENT_URL}/operations", 30, token=token)
+        _, operations_body = _wait(f"{AGENT_URL}/operations", 30, token=agent_token)
         operations = json.loads(operations_body)
         required_sections = {"pipeline_runs", "promotions", "drift_checks"}
         if set(operations) != required_sections:
@@ -82,7 +83,9 @@ def main() -> int:
         if model.get("status") != "ok" or not model.get("model_loaded"):
             raise RuntimeError(f"Forecast model is not loaded: {model}")
         _, forecast_body = _request(
-            f"{MODEL_URL}/predict", {"state": "Karnataka", "commodity": "Onion"}
+            f"{MODEL_URL}/predict",
+            {"state": "Karnataka", "commodity": "Onion"},
+            token=model_token,
         )
         forecast = json.loads(forecast_body)
         if (

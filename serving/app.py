@@ -5,13 +5,15 @@ Run: ``uvicorn serving.app:app --host 0.0.0.0 --port 8001``.
 
 from __future__ import annotations
 
+import hmac
+import os
 import sys
 from contextlib import asynccontextmanager
 from threading import RLock
 
 import mlflow
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from mlflow.tracking import MlflowClient
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -50,6 +52,18 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="GroundedQuery Model API", version="1.0.0", lifespan=lifespan)
 
 
+def _optional_auth(authorization: str | None = Header(default=None)) -> None:
+    """Enforce a configured shared token; unset token means private-network deployment mode."""
+    expected = os.getenv("MODEL_API_TOKEN", "")
+    if not expected:
+        if os.getenv("REQUIRE_API_TOKENS", "").strip().lower() in {"1", "true", "yes"}:
+            raise HTTPException(status_code=401, detail="Unauthorized")
+        return
+    supplied = authorization.removeprefix("Bearer ") if authorization else ""
+    if not hmac.compare_digest(supplied, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
 class PredictRequest(BaseModel):
     state: str = Field(min_length=1, max_length=120)
     commodity: str = Field(min_length=1, max_length=120)
@@ -66,7 +80,7 @@ def health() -> dict[str, object | None]:
         }
 
 
-@app.get("/model-info")
+@app.get("/model-info", dependencies=[Depends(_optional_auth)])
 def model_info() -> dict[str, object]:
     with _STATE_LOCK:
         if STATE["model"] is None:
@@ -86,7 +100,7 @@ def model_info() -> dict[str, object]:
     }
 
 
-@app.post("/reload")
+@app.post("/reload", dependencies=[Depends(_optional_auth)])
 def reload_model() -> dict[str, object]:
     try:
         version = _load_champion()
@@ -97,7 +111,7 @@ def reload_model() -> dict[str, object]:
     return {"reloaded": True, "model_version": version}
 
 
-@app.post("/predict")
+@app.post("/predict", dependencies=[Depends(_optional_auth)])
 def predict(request: PredictRequest) -> dict[str, object]:
     with _STATE_LOCK:
         model = STATE["model"]

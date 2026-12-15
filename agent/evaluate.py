@@ -22,6 +22,7 @@ from agent.db import readonly_engine
 from agent.eval_set import EVAL_SET, RED_TEAM
 from agent.schema_context import allowed_tables
 from agent.validator import validate
+from ml.config import mlflow_tracking_uri
 
 
 def _norm(value: Any) -> Any:
@@ -193,7 +194,7 @@ def main() -> None:
     try:
         import mlflow
 
-        mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000"))
+        mlflow.set_tracking_uri(mlflow_tracking_uri())
         mlflow.set_experiment("agent-evaluation")
         with mlflow.start_run(run_name=f"{provider_id}:{model_id}"):
             mlflow.log_param("llm_provider", provider_id)

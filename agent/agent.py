@@ -100,6 +100,55 @@ def _json_value(value: Any) -> Any:
     return str(value)
 
 
+
+# Requests outside this domain must be rejected before any LLM or database call.
+_MARKET_DOMAIN_TERMS = {
+    "price", "prices", "pricing", "rate", "rates", "modal",
+    "commodity", "commodities", "crop", "crops", "agriculture",
+    "agricultural", "mandi", "market", "markets", "forecast",
+    "forecasts", "forecasting", "predicted", "prediction",
+    "predictions", "mover", "movers", "trend", "trends",
+    "rising", "risen", "rose", "falling", "fell", "decline",
+    "declining", "increase", "increasing", "decrease",
+    "decreasing", "onion", "potato", "brinjal", "cabbage",
+    "tomato", "wheat", "rice", "gold"
+}
+
+_DESTRUCTIVE_REQUEST = re.compile(
+    r"\b(?:drop|truncate|delete|insert|update|alter|create|grant|revoke)\b",
+    re.IGNORECASE,
+)
+
+
+def _question_rejection(question: str) -> tuple[str, str] | None:
+    """Reject destructive and clearly unrelated requests before model access."""
+    if _DESTRUCTIVE_REQUEST.search(question):
+        return (
+            "rejected",
+            "Database modification requests are not supported. "
+            "GroundedQuery only performs permitted read-only market-data queries.",
+        )
+
+    words = set(re.findall(r"[a-z]+", question.lower()))
+
+    has_market_context = bool(words.intersection(_MARKET_DOMAIN_TERMS))
+
+    # Allow explicit data-availability questions about a state or commodity.
+    has_data_context = (
+        "data" in words
+        and bool(words.intersection({"state", "states", "commodity", "commodities"}))
+    )
+
+    if not (has_market_context or has_data_context):
+        return (
+            "rejected",
+            "I can only answer questions about the agricultural commodity "
+            "and market-price data available in GroundedQuery.",
+        )
+
+    return None
+
+
 def fallback_answer(columns: list[str], rows: list[tuple[Any, ...]]) -> str:
     """Deterministically render returned data when model wording fails grounding."""
     if not rows:
@@ -166,6 +215,15 @@ def answer_question(question: str, max_attempts: int = MAX_ATTEMPTS) -> AgentRes
             "Please shorten your question to 500 characters or fewer.",
             "question exceeds the input limit",
         )
+        result.latency_ms = int((time.monotonic() - started) * 1000)
+        _audit(question, result)
+        return result
+
+    rejection = _question_rejection(question)
+    if rejection is not None:
+        result.status = rejection[0]
+        result.answer = rejection[1]
+        result.detail = "request rejected before model or database access"
         result.latency_ms = int((time.monotonic() - started) * 1000)
         _audit(question, result)
         return result

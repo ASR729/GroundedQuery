@@ -54,7 +54,8 @@ services:
       POSTGRES_PORT: "5432"
       POSTGRES_USER: ${POSTGRES_USER:-gq}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      MLFLOW_ARTIFACTS_DESTINATION: /home/mlflowuser/mlartifacts
+      MLFLOW_ARTIFACTS_DESTINATION: ${MLFLOW_ARTIFACTS_DESTINATION:-/home/mlflowuser/mlartifacts}
+      MLFLOW_BACKEND_STORE_URI: ${MLFLOW_BACKEND_STORE_URI:-}
       MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR: "false"
     volumes:
       - mlartifacts:/home/mlflowuser/mlartifacts
@@ -83,8 +84,11 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-grounded}
       POSTGRES_USER: ${POSTGRES_USER:-gq}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI:-http://mlflow:5000}
       MODEL_NAME: ${MODEL_NAME:-mandi-price-forecaster}
+      MODEL_API_TOKEN: ${MODEL_API_TOKEN:?Set MODEL_API_TOKEN in .env}
+      REQUIRE_API_TOKENS: "true"
+      POSTGRES_SSLMODE: ${POSTGRES_SSLMODE:-disable}
       LOW_MEMORY_MODE: ${LOW_MEMORY_MODE:-1}
       ML_N_JOBS: ${ML_N_JOBS:-1}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-2}
@@ -107,13 +111,15 @@ services:
       POSTGRES_PORT: "5432"
       POSTGRES_DB: ${POSTGRES_DB:-grounded}
       AGENT_RO_PASSWORD: ${AGENT_RO_PASSWORD:?Set AGENT_RO_PASSWORD in .env}
-      OPS_READONLY_DATABASE_URL: postgresql+psycopg2://ops_ro:${OPS_RO_PASSWORD:?Set OPS_RO_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-grounded}
+      OPS_RO_PASSWORD: ${OPS_RO_PASSWORD:?Set OPS_RO_PASSWORD in .env}
+      POSTGRES_SSLMODE: ${POSTGRES_SSLMODE:-disable}
       LLM_PROVIDER: groq
       GROQ_API_KEY: ${GROQ_API_KEY:?Set GROQ_API_KEY in .env}
       GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
       GROQ_TIMEOUT_SECONDS: ${GROQ_TIMEOUT_SECONDS:-30}
-      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI:-http://mlflow:5000}
       AGENT_API_TOKEN: ${AGENT_API_TOKEN:?Set AGENT_API_TOKEN in .env}
+      REQUIRE_API_TOKENS: "true"
       LOW_MEMORY_MODE: ${LOW_MEMORY_MODE:-1}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-2}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-2}
@@ -136,6 +142,9 @@ services:
       AGENT_API_URL: http://agent_api:8002
       MODEL_API_URL: http://model_api:8001
       AGENT_API_TOKEN: ${AGENT_API_TOKEN:?Set AGENT_API_TOKEN in .env}
+      MODEL_API_TOKEN: ${MODEL_API_TOKEN:?Set MODEL_API_TOKEN in .env}
+      REQUIRE_API_TOKENS: "true"
+      REQUIRE_HTTPS_BACKEND_URLS: "false"
     command:
       [
         "streamlit",
@@ -192,7 +201,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-grounded}
       POSTGRES_USER: ${POSTGRES_USER:-gq}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI:-http://mlflow:5000}
       MODEL_NAME: ${MODEL_NAME:-mandi-price-forecaster}
       DATA_GOV_API_KEY: ${DATA_GOV_API_KEY:-}
       MANDI_RESOURCE_ID: ${MANDI_RESOURCE_ID:-9ef84268-d588-465a-a308-a864a43d0070}

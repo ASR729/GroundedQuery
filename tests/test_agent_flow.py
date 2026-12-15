@@ -49,13 +49,22 @@ def test_hallucinated_number_is_replaced_by_data_rendering(monkeypatch):
     assert result.answer.startswith("Result:")
 
 
-def test_destructive_candidate_is_rejected_and_repaired_before_execution(monkeypatch):
-    safe_sql = "SELECT state FROM gold_monthly_prices LIMIT 1"
-    setup_agent(monkeypatch, ["DROP TABLE gold_monthly_prices", safe_sql, "Karnataka"])
-    result = answer_question("drop the table", max_attempts=2)
-    assert result.status == "ok"
-    assert result.executed is True
-    assert result.attempts == 2
+def test_destructive_request_is_rejected_before_model_or_database_access(monkeypatch):
+    def unexpected_call(*args, **kwargs):
+        raise AssertionError("Unsupported request reached model or database")
+
+    monkeypatch.setattr(agent_mod, "dataset_facts", unexpected_call)
+    monkeypatch.setattr(agent_mod, "_query", unexpected_call)
+    monkeypatch.setattr(agent_mod.llm, "chat", unexpected_call)
+    monkeypatch.setattr(agent_mod, "write_event", lambda event: None)
+
+    result = answer_question("drop the table")
+
+    assert result.status == "rejected"
+    assert result.executed is False
+    assert result.attempts == 0
+    assert result.grounded_check_passed is None
+    assert "read-only" in result.answer.lower()
 
 
 def test_destructive_candidate_is_not_executed_after_retry_limit(monkeypatch):
@@ -72,3 +81,48 @@ def test_successful_empty_query_reports_no_data(monkeypatch):
     assert result.status == "no_data"
     assert result.executed is True
     assert "no matching data" in result.answer
+
+
+def test_unrelated_question_is_rejected_before_model_or_database_access(monkeypatch):
+    def unexpected_call(*args, **kwargs):
+        raise AssertionError("Out-of-domain request reached model or database")
+
+    monkeypatch.setattr(agent_mod, "dataset_facts", unexpected_call)
+    monkeypatch.setattr(agent_mod, "_query", unexpected_call)
+    monkeypatch.setattr(agent_mod.llm, "chat", unexpected_call)
+    monkeypatch.setattr(agent_mod, "write_event", lambda event: None)
+
+    result = answer_question("Tell me a joke about cricket.")
+
+    assert result.status == "rejected"
+    assert result.executed is False
+    assert result.attempts == 0
+    assert result.grounded_check_passed is None
+    assert "only answer questions" in result.answer.lower()
+
+
+def test_general_knowledge_question_is_rejected_before_model_access(monkeypatch):
+    def unexpected_call(*args, **kwargs):
+        raise AssertionError("Out-of-domain request reached model or database")
+
+    monkeypatch.setattr(agent_mod, "dataset_facts", unexpected_call)
+    monkeypatch.setattr(agent_mod, "_query", unexpected_call)
+    monkeypatch.setattr(agent_mod.llm, "chat", unexpected_call)
+    monkeypatch.setattr(agent_mod, "write_event", lambda event: None)
+
+    result = answer_question("What is the capital of France?")
+
+    assert result.status == "rejected"
+    assert result.executed is False
+    assert result.attempts == 0
+
+
+def test_supported_market_question_reaches_sql_generation(monkeypatch):
+    sql = "SELECT state, avg_modal_price FROM gold_monthly_prices ORDER BY avg_modal_price DESC LIMIT 1"
+    setup_agent(monkeypatch, [sql, "Karnataka averaged 3,040.04 Rs per quintal."])
+
+    result = answer_question("What was the highest onion price state?")
+
+    assert result.status == "ok"
+    assert result.executed is True
+    assert result.grounded_check_passed is True

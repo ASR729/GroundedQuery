@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy import create_engine, text
 
+from common.db import postgres_url
 from common.env import load_dotenv
 
 load_dotenv()
@@ -21,7 +22,10 @@ load_dotenv()
 def _ops_engine():
     url = os.getenv("OPS_READONLY_DATABASE_URL")
     if not url:
-        return None
+        password = os.getenv("OPS_RO_PASSWORD")
+        if not password:
+            return None
+        url = postgres_url("ops_ro", password)
     return create_engine(url, pool_pre_ping=True, pool_size=2, max_overflow=1, pool_recycle=1800)
 
 

@@ -273,10 +273,16 @@ def _groq_chat(
             payload = response.json()
             choices = payload.get("choices") if isinstance(payload, dict) else None
             if not isinstance(choices, list) or not choices:
+                if attempt < max_attempts:
+                    time.sleep(min(2 ** (attempt - 1), 8))
+                    continue
                 raise ModelUnavailable("Groq API returned no completion choices")
             message = choices[0].get("message", {}) if isinstance(choices[0], dict) else {}
             content = message.get("content")
             if not isinstance(content, str) or not content.strip():
+                if attempt < max_attempts:
+                    time.sleep(min(2 ** (attempt - 1), 8))
+                    continue
                 raise ModelUnavailable("Groq model returned an empty response")
             return content.strip()
         except (requests.ConnectionError, requests.Timeout) as exc:

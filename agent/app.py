@@ -42,6 +42,8 @@ def _optional_auth(authorization: str | None = Header(default=None)) -> None:
     """Enforce a configured shared token; unset token means private-network deployment mode."""
     expected = os.getenv("AGENT_API_TOKEN", "")
     if not expected:
+        if os.getenv("REQUIRE_API_TOKENS", "").strip().lower() in {"1", "true", "yes"}:
+            raise HTTPException(status_code=401, detail="Unauthorized")
         return
     supplied = authorization.removeprefix("Bearer ") if authorization else ""
     if not hmac.compare_digest(supplied, expected):

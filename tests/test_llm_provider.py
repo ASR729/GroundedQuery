@@ -71,6 +71,23 @@ def test_groq_chat_retries_transient_429_and_succeeds(monkeypatch):
     assert llm.chat([{"role": "user", "content": "hi"}]) == "SELECT 1"
 
 
+def test_groq_chat_retries_transient_empty_response(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_secret_test_token_123")
+    monkeypatch.setenv("GROQ_MAX_RETRIES", "2")
+    monkeypatch.setattr(llm.time, "sleep", lambda _secs: None)
+
+    responses = iter(
+        [
+            _FakeResponse(200, {"choices": [{"message": {"content": ""}}]}),
+            _FakeResponse(200, {"choices": [{"message": {"content": "SELECT 1"}}]}),
+        ]
+    )
+    monkeypatch.setattr(llm.requests, "post", lambda *args, **kwargs: next(responses))
+
+    assert llm.chat([{"role": "user", "content": "hi"}]) == "SELECT 1"
+
+
 def test_groq_auth_error_never_leaks_api_key(monkeypatch):
     secret = "gsk_super_secret_do_not_leak_999"
     monkeypatch.setenv("LLM_PROVIDER", "groq")

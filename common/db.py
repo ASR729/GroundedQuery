@@ -24,8 +24,9 @@ def _pool_settings() -> tuple[int, int]:
     return pool_size, max_overflow
 
 
-def _url(user: str, password: str) -> URL:
+def postgres_url(user: str, password: str) -> URL:
     """Build a safely escaped URL from the standard project environment."""
+    sslmode = os.getenv("POSTGRES_SSLMODE", "prefer").strip() or "prefer"
     return URL.create(
         drivername="postgresql+psycopg2",
         username=user,
@@ -33,13 +34,14 @@ def _url(user: str, password: str) -> URL:
         host=os.getenv("POSTGRES_HOST", "localhost"),
         port=int(os.getenv("POSTGRES_PORT", "5432")),
         database=os.getenv("POSTGRES_DB", "grounded"),
+        query={"sslmode": sslmode},
     )
 
 
 def _engine(user: str, password: str) -> Engine:
     pool_size, max_overflow = _pool_settings()
     return create_engine(
-        _url(user, password),
+        postgres_url(user, password),
         pool_pre_ping=True,
         pool_size=pool_size,
         max_overflow=max_overflow,

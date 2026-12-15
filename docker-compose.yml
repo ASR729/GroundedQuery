@@ -11,6 +11,7 @@ x-app: &app
     - .:/app
   environment:
     POSTGRES_HOST: postgres
+    MLFLOW_TRACKING_URI: http://mlflow:5000
     PYTHONPATH: /app
 
 services:
@@ -51,8 +52,8 @@ services:
       - mlartifacts:/mlartifacts
     command: >
       bash -c "mlflow server
-      --backend-store-uri postgresql+psycopg2://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@postgres:5432/mlflow
-      --serve-artifacts --artifacts-destination /mlartifacts
+      --backend-store-uri $${MLFLOW_BACKEND_STORE_URI:-postgresql+psycopg2://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@postgres:5432/mlflow}
+      --serve-artifacts --artifacts-destination $${MLFLOW_ARTIFACTS_DESTINATION:-/mlartifacts}
       --host 0.0.0.0 --port 5000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=3)"]
@@ -139,13 +140,16 @@ services:
         condition: service_healthy
     environment:
       POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-grounded}
+      POSTGRES_SSLMODE: disable
+      AGENT_RO_PASSWORD: ${AGENT_RO_PASSWORD:-agentro}
+      OPS_RO_PASSWORD: ${OPS_RO_PASSWORD:-opsro}
       LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
-      READONLY_DATABASE_URL: postgresql+psycopg2://agent_ro:${AGENT_RO_PASSWORD:-agentro}@postgres:5432/${POSTGRES_DB:-grounded}
-      OPS_READONLY_DATABASE_URL: postgresql+psycopg2://ops_ro:${OPS_RO_PASSWORD:-opsro}@postgres:5432/${POSTGRES_DB:-grounded}
       PYTHONPATH: /app
     ports:
       - "8002:8002"

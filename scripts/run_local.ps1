@@ -49,12 +49,14 @@ $pgPort = if ($env:POSTGRES_PORT) { $env:POSTGRES_PORT } else { "5432" }
 $pgDb = if ($env:POSTGRES_DB) { $env:POSTGRES_DB } else { "grounded" }
 $agentPass = if ($env:AGENT_RO_PASSWORD) { $env:AGENT_RO_PASSWORD } else { "agentro" }
 $opsPass = if ($env:OPS_RO_PASSWORD) { $env:OPS_RO_PASSWORD } else { "opsro" }
+$agentPassEncoded = [System.Uri]::EscapeDataString($agentPass)
+$opsPassEncoded = [System.Uri]::EscapeDataString($opsPass)
 
 if (-not $env:READONLY_DATABASE_URL) {
-    $env:READONLY_DATABASE_URL = "postgresql+psycopg2://agent_ro:${agentPass}@${pgHost}:${pgPort}/${pgDb}"
+    $env:READONLY_DATABASE_URL = "postgresql+psycopg2://agent_ro:${agentPassEncoded}@${pgHost}:${pgPort}/${pgDb}?sslmode=disable"
 }
 if (-not $env:OPS_READONLY_DATABASE_URL) {
-    $env:OPS_READONLY_DATABASE_URL = "postgresql+psycopg2://ops_ro:${opsPass}@${pgHost}:${pgPort}/${pgDb}"
+    $env:OPS_READONLY_DATABASE_URL = "postgresql+psycopg2://ops_ro:${opsPassEncoded}@${pgHost}:${pgPort}/${pgDb}?sslmode=disable"
 }
 
 $LogDir = Join-Path $RepoRoot "reports\local_logs"
@@ -64,7 +66,9 @@ $pids = @{}
 
 if (-not $SkipMlflow) {
     $mlflowExe = Join-Path $RepoRoot ".venv\Scripts\mlflow.exe"
-    $backendUri = "postgresql+psycopg2://${pgUser}:${pgPass}@${pgHost}:${pgPort}/mlflow"
+    $pgUserEncoded = [System.Uri]::EscapeDataString($pgUser)
+$pgPassEncoded = [System.Uri]::EscapeDataString($pgPass)
+$backendUri = "postgresql+psycopg2://${pgUserEncoded}:${pgPassEncoded}@${pgHost}:${pgPort}/mlflow"
     $artifactRoot = Join-Path $RepoRoot "mlartifacts"
     New-Item -ItemType Directory -Force -Path $artifactRoot | Out-Null
     $artifactUri = ([System.Uri](Resolve-Path $artifactRoot).Path).AbsoluteUri

@@ -122,6 +122,11 @@ LOW_MEMORY_MODE=1
 
 *(To use a local Ollama model on a higher-RAM machine instead, set `LLM_PROVIDER=ollama`, `OLLAMA_URL=http://localhost:11434`, and `OLLAMA_MODEL=llama3.2:3b`.)*
 
+For provider-neutral hosted configuration, see:
+
+- [Production configuration](docs/PRODUCTION_CONFIGURATION.md)
+- [Streamlit Community Cloud deployment](docs/STREAMLIT_CLOUD_DEPLOYMENT.md)
+
 ### Bootstrap & Run Locally (PowerShell)
 
 ```powershell

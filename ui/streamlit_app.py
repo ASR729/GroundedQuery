@@ -1,25 +1,35 @@
 """GroundedQuery dashboard: verified questions, model forecasts, and service health."""
 
+
 from __future__ import annotations
 
-import os
+import sys
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import requests
 import streamlit as st
 
-from common.env import load_dotenv
-
-load_dotenv()
-
-AGENT_API = os.getenv("AGENT_API_URL", "http://127.0.0.1:8002").rstrip("/")
-MODEL_API = os.getenv("MODEL_API_URL", "http://127.0.0.1:8001").rstrip("/")
-AGENT_API_TOKEN = os.getenv("AGENT_API_TOKEN", "")
-
 st.set_page_config(
     page_title="GroundedQuery", page_icon="G", layout="wide", initial_sidebar_state="expanded"
 )
+
+# Add the repository root to Python's import path.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from common.env import load_dotenv  # noqa: E402, I001
+from ui.config import api_headers, endpoint_matches, resolve_ui_config  # noqa: E402, I001
+
+
+load_dotenv()
+
+UI_CONFIG = resolve_ui_config(st.secrets)
+AGENT_API = UI_CONFIG.agent_api_url
+MODEL_API = UI_CONFIG.model_api_url
+
 st.markdown(
     """
     <style>
@@ -40,14 +50,24 @@ st.markdown(
 )
 
 
-def _headers() -> dict[str, str]:
-    return {"Authorization": f"Bearer {AGENT_API_TOKEN}"} if AGENT_API_TOKEN else {}
+def _auth_error(url: str) -> str:
+    if endpoint_matches(url, MODEL_API):
+        return (
+            "Model API requires a bearer token. Configure the same MODEL_API_TOKEN "
+            "in the UI service."
+        )
+    return (
+        "Agent API requires a bearer token. Configure the same AGENT_API_TOKEN "
+        "in the UI service."
+    )
 
 
 def _get_json(url: str, timeout: float = 8) -> tuple[dict[str, Any] | None, str | None]:
     try:
         response = requests.get(
-            url, headers=_headers() if url.startswith(AGENT_API) else {}, timeout=timeout
+            url,
+            headers=api_headers(url, UI_CONFIG),
+            timeout=timeout,
         )
         response.raise_for_status()
         value = response.json()
@@ -55,10 +75,7 @@ def _get_json(url: str, timeout: float = 8) -> tuple[dict[str, Any] | None, str 
     except requests.RequestException as exc:
         code = getattr(getattr(exc, "response", None), "status_code", None)
         if code == 401:
-            return (
-                None,
-                "Agent API requires a bearer token. Configure the same AGENT_API_TOKEN in the UI service.",
-            )
+            return None, _auth_error(url)
         return None, f"Service did not respond ({type(exc).__name__})."
     except ValueError:
         return None, "Service returned invalid JSON."
@@ -71,7 +88,7 @@ def _post_json(
         response = requests.post(
             url,
             json=payload,
-            headers=_headers() if url.startswith(AGENT_API) else {},
+            headers=api_headers(url, UI_CONFIG),
             timeout=timeout,
         )
         response.raise_for_status()
@@ -80,10 +97,7 @@ def _post_json(
     except requests.RequestException as exc:
         code = getattr(getattr(exc, "response", None), "status_code", None)
         if code == 401:
-            return (
-                None,
-                "Agent API requires a bearer token. Configure the same AGENT_API_TOKEN in the UI service.",
-            )
+            return None, _auth_error(url)
         message = "The service request failed."
         if code:
             message += f" HTTP {code}."

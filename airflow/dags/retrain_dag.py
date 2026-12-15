@@ -69,10 +69,20 @@ with DAG(
     reload_url = shlex.quote(
         f"{os.getenv('MODEL_API_URL', 'http://model_api:8001').rstrip('/')}/reload"
     )
+    reload_request = (
+        "if [ -n \"${MODEL_API_TOKEN:-}\" ]; then "
+        "printf 'header = \"Authorization: Bearer %s\"\\n' \"$MODEL_API_TOKEN\" | "
+        f"curl --config - --fail --silent --show-error -X POST {reload_url}; "
+        "elif [ \"${REQUIRE_API_TOKENS:-false}\" = \"true\" ]; then "
+        "echo 'MODEL_API_TOKEN is required' >&2; exit 1; "
+        "else "
+        f"curl --fail --silent --show-error -X POST {reload_url}; "
+        "fi"
+    )
     reload_api = BashOperator(
         task_id="reload_serving_api",
         bash_command=(
-            f"if curl --fail --silent --show-error -X POST {reload_url}; then "
+            f"if {reload_request}; then "
             "echo 'serving API reloaded'; "
             "else echo 'model_api unavailable; reload deferred'; fi"
         ),
